@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>小小建築師：運算的藍圖</title>
+    <!-- 引入 Tailwind CSS 進行樣式設計 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 FontAwesome 用於圖示 -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- 引入 Canvas Confetti 用於慶祝特效 -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        /* 自定義字型與樣式優化 */
+        body {
+            font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+            background-color: #f0f9ff; /* 藍圖背景色調 */
+            overscroll-behavior: none; /* 防止手機下拉刷新 */
+        }
+        
+        .blueprint-bg {
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* 逐行解題的動畫 */
+        .step-enter {
+            animation: slideDown 0.5s ease-out forwards;
+        }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 錯誤時的震動特效 */
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* 放大輸入框焦點 */
+        input:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.3);
+        }
+
+        /* 固定底部按鈕區域 */
+        .fixed-bottom-action {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 1rem;
+            background: rgba(255, 255, 255, 0.95);
+            box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.1);
+            z-index: 50;
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+        }
+
+        /* 隱藏數字輸入框的箭頭 */
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        
+        /* 章節標籤樣式 */
+        .chapter-tag {
+            clip-path: polygon(0 0, 100% 0, 95% 100%, 5% 100%);
+        }
+    </style>
+</head>
+<body class="blueprint-bg min-h-screen text-slate-800 select-none">
+
+    <!-- 音效元素 (隱藏) -->
+    <audio id="sound-correct" src="https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3"></audio> <!-- 叮咚 -->
+    <audio id="sound-wrong" src="https://assets.mixkit.co/active_storage/sfx/2003/2003-preview.mp3"></audio> <!-- 低沉錯誤 -->
+    <audio id="sound-build" src="https://assets.mixkit.co/active_storage/sfx/105/105-preview.mp3"></audio> <!-- 建造聲 -->
+
+    <!-- 1. 封面畫面 (Start Screen) -->
+    <div id="screen-start" class="flex flex-col items-center justify-center min-h-screen p-4">
+        <div class="bg-white p-8 rounded-3xl shadow-xl border-4 border-blue-500 text-center max-w-md w-full relative overflow-hidden">
+            <!-- 裝飾背景圖示 -->
+            <i class="fa-solid fa-ruler-combined absolute -top-4 -right-4 text-8xl text-blue-50 opacity-50"></i>
+            <i class="fa-solid fa-trowel-bricks absolute -bottom-4 -left-4 text-8xl text-blue-50 opacity-50"></i>
+
+            <div class="text-6xl text-blue-600 mb-4 relative z-10">
+                <i class="fa-solid fa-helmet-safety"></i>
+            </div>
+            <h1 class="text-3xl font-bold mb-2 text-slate-800 relative z-10">小小建築師</h1>
+            <h2 class="text-xl text-slate-600 mb-6 relative z-10">運算的藍圖</h2>
+            
+            <div class="bg-blue-50 p-4 rounded-xl mb-6 text-left relative z-10">
+                <p class="mb-2 font-bold text-blue-800"><i class="fa-solid fa-clipboard-list mr-2"></i>工程進度表：</p>
+                <ul class="text-slate-700 space-y-2 text-sm">
+                    <li class="flex items-center"><span class="bg-blue-200 text-blue-800 px-2 py-0.5 rounded text-xs mr-2 font-bold">階段一</span> 物料分配 (連除)</li>
+                    <li class="flex items-center"><span class="bg-green-200 text-green-800 px-2 py-0.5 rounded text-xs mr-2 font-bold">階段二</span> 成本計算 (多步驟)</li>
+                    <li class="flex items-center"><span class="bg-orange-200 text-orange-800 px-2 py-0.5 rounded text-xs mr-2 font-bold">階段三</span> 空間規劃 (分配律)</li>
+                </ul>
+            </div>
+
+            <button onclick="startGame()" class="w-full bg-blue-600 hover:bg-blue-700 text-white text-2xl font-bold py-4 rounded-xl shadow-lg transform transition active:scale-95 flex items-center justify-center gap-3 relative z-10">
+                <i class="fa-solid fa-play"></i> 開始動工
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. 遊戲主畫面 (Game Screen) -->
+    <div id="screen-game" class="hidden flex flex-col min-h-screen pb-32">
+        
+        <!-- 頂部資訊欄 -->
+        <div class="bg-slate-800 text-white p-3 shadow-md sticky top-0 z-40">
+            <div class="flex justify-between items-center mb-1">
+                <div class="flex items-center gap-2">
+                    <span id="section-badge" class="bg-blue-500 px-2 py-1 rounded text-xs font-bold tracking-wider">
+                        階段一
+                    </span>
+                    <span id="remediation-badge" class="hidden bg-red-500 text-white px-2 py-1 rounded-full text-xs font-bold animate-pulse">
+                        <i class="fa-solid fa-wrench"></i> 施工修正中
+                    </span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="text-right">
+                        <div class="text-xs text-slate-400">建築積分</div>
+                        <div class="text-xl font-bold text-yellow-400" id="score-display">0</div>
+                    </div>
+                    <button onclick="toggleMute()" class="w-8 h-8 rounded-full bg-slate-700 text-slate-300 flex items-center justify-center hover:bg-slate-600">
+                        <i id="mute-icon" class="fa-solid fa-volume-high text-sm"></i>
+                    </button>
+                </div>
+            </div>
+            <!-- 進度條 -->
+            <div class="w-full bg-slate-700 h-2 rounded-full overflow-hidden">
+                <div id="progress-bar" class="bg-yellow-400 h-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <div class="text-center text-xs text-slate-400 mt-1">工程進度: <span id="level-display">1</span> / 6</div>
+        </div>
+
+        <!-- 題目情境區 -->
+        <div class="p-4 w-full max-w-2xl mx-auto">
+            <div class="bg-white rounded-2xl shadow-lg border-b-4 border-slate-200 overflow-hidden">
+                <!-- 提示語音與標題 -->
+                <div class="bg-blue-50 p-3 flex justify-between items-center border-b border-blue-100">
+                    <span class="font-bold text-blue-800 flex items-center gap-2 text-sm">
+                        <i class="fa-solid fa-hard-hat"></i> <span id="problem-hint-text">工頭提示</span>
+                    </span>
+                    <button onclick="readQuestion()" class="bg-white text-blue-600 rounded-full w-8 h-8 flex items-center justify-center shadow-sm border border-blue-200 hover:bg-blue-50">
+                        <i class="fa-solid fa-volume-up"></i>
+                    </button>
+                </div>
+                
+                <!-- 題目內容 -->
+                <div class="p-6 text-center relative">
+                    <!-- 背景浮水印 -->
+                    <i id="bg-icon" class="fa-solid fa-shapes absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-9xl text-slate-50 -z-0"></i>
+                    
+                    <div id="question-text" class="text-lg mb-6 font-medium text-slate-700 relative z-10 leading-relaxed">
+                        <!-- 情境文字將在此生成 -->
+                    </div>
+                    
+                    <!-- 核心算式顯示區 (算式會根據進度變色) -->
+                    <div class="inline-block bg-slate-800 px-6 py-4 rounded-xl text-3xl font-bold tracking-wider text-white mb-2 shadow-lg border-2 border-slate-600 relative z-10">
+                        <span id="math-display"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 逐行解題區 (Vertical Layout) -->
+        <div class="px-4 w-full max-w-2xl mx-auto space-y-4" id="steps-container">
+            <!-- 步驟會動態插入這裡 -->
+        </div>
+
+        <!-- 底部固定操作區 -->
+        <div class="fixed-bottom-action">
+            <button id="btn-check" onclick="checkAnswer()" class="w-full max-w-md bg-green-500 hover:bg-green-600 text-white text-2xl font-bold py-3 rounded-xl shadow-lg transform transition active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                <i class="fa-solid fa-check"></i> 驗收工程
+            </button>
+            <button id="btn-next" onclick="nextLevel()" class="hidden w-full max-w-md bg-blue-600 hover:bg-blue-700 text-white text-2xl font-bold py-3 rounded-xl shadow-lg transform transition active:scale-95 flex items-center justify-center gap-2">
+                前往下一層 <i class="fa-solid fa-arrow-right"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 3. 結算畫面 (Result Screen) -->
+    <div id="screen-result" class="hidden flex flex-col items-center justify-center min-h-screen p-4 bg-slate-900/90 fixed inset-0 z-50">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl text-center max-w-md w-full animate-bounce-in relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-4 bg-gradient-to-r from-blue-400 via-yellow-400 to-red-400"></div>
+            
+            <div class="text-6xl text-yellow-400 mb-4 mt-4">
+                <i class="fa-solid fa-building-circle-check"></i>
+            </div>
+            <h2 class="text-3xl font-bold text-slate-800 mb-2">大樓完工！</h2>
+            <div class="bg-blue-50 rounded-xl p-6 my-4 border-dashed border-2 border-blue-200">
+                <div class="text-slate-600 text-sm mb-1">最終積分</div>
+                <div class="text-6xl font-black text-blue-600" id="final-score">0</div>
+            </div>
+            <div class="text-xl font-bold text-slate-700 mb-6 flex flex-col gap-2">
+                <span class="text-sm text-slate-400">獲得執照</span>
+                <span id="final-title" class="text-2xl text-orange-600">見習建築師</span>
+            </div>
+            
+            <button onclick="restartGame()" class="w-full bg-slate-800 hover:bg-slate-700 text-white text-xl font-bold py-3 rounded-xl shadow-lg flex items-center justify-center gap-2">
+                <i class="fa-solid fa-rotate-right"></i> 重新接案
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- 核心變數與配置 ---
+        const CONSTRUCTION_THEMES = [
+            { name: "結構組", item: "鋼筋", unit: "捆", icon: "fa-layer-group" },
+            { name: "泥作組", item: "水泥", unit: "包", icon: "fa-cubes-stacked" },
+            { name: "裝修組", item: "磁磚", unit: "箱", icon: "fa-border-all" },
+            { name: "景觀組", item: "紅磚", unit: "塊", icon: "fa-road" },
+            { name: "塗裝組", item: "油漆", unit: "桶", icon: "fa-fill-drip" }
+        ];
+
+        let gameState = {
+            level: 1, // 1-6
+            score: 0,
+            maxLevels: 6,
+            currentProblem: null, 
+            step: 0, 
+            inRemediation: false, 
+            mistakesInLevel: 0, 
+            startTime: 0,
+            isMuted: false
+        };
+
+        // --- 核心邏輯：依照關卡決定題型 ---
+        // 1-2關: 連除 (Division Chain)
+        // 3-4關: 多步驟 (Mixed Operations)
+        // 5-6關: 分配律 (Distributive Property)
+        
+        function getSectionInfo(level) {
+            if (level <= 2) return { name: "階段一：物料分配", color: "bg-blue-500", type: "division_chain" };
+            if (level <= 4) return { name: "階段二：成本計算", color: "bg-green-500", type: "mixed" };
+            return { name: "階段三：空間規劃", color: "bg-orange-500", type: "distributive" };
+        }
+
+        // --- TTS 語音引擎 ---
+        function speak(text) {
+            if (gameState.isMuted) return;
+            window.speechSynthesis.cancel();
+            
+            let spokenText = text
+                .replace(/\+/g, "加")
+                .replace(/-/g, "減")
+                .replace(/×/g, "乘")
+                .replace(/÷/g, "除以")
+                .replace(/\(/g, "括號")
+                .replace(/\)/g, "")
+                .replace(/=/g, "等於");
+
+            const utterance = new SpeechSynthesisUtterance(spokenText);
+            utterance.lang = 'zh-TW';
+            utterance.rate = 1.0; 
+            utterance.pitch = 1.0; 
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function playSound(type) {
+            if (gameState.isMuted) return;
+            const sounds = {
+                correct: document.getElementById('sound-correct'),
+                wrong: document.getElementById('sound-wrong'),
+                build: document.getElementById('sound-build')
+            };
+            if(sounds[type]) {
+                sounds[type].currentTime = 0;
+                sounds[type].play().catch(e => {});
+            }
+        }
+
+        // --- 遊戲流程 ---
+        function startGame() {
+            document.getElementById('screen-start').classList.add('hidden');
+            document.getElementById('screen-game').classList.remove('hidden');
+            playSound('build');
+            gameState.level = 1;
+            gameState.score = 0;
+            gameState.inRemediation = false;
+            updateScoreDisplay();
+            generateLevel();
+        }
+
+        function generateLevel() {
+            gameState.step = 1;
+            gameState.mistakesInLevel = 0;
+            gameState.startTime = Date.now();
+            
+            updateUIState();
+            
+            // 決定題型：如果是補救模式，保持類型不變
+            // 如果是正常模式，根據關卡決定類型
+            let sectionInfo = getSectionInfo(gameState.level);
+            
+            // UI 更新
+            document.getElementById('level-display').innerText = gameState.level;
+            document.getElementById('section-badge').innerText = sectionInfo.name;
+            document.getElementById('section-badge').className = `${sectionInfo.color} text-white px-2 py-1 rounded text-xs font-bold tracking-wider`;
+            document.getElementById('progress-bar').style.width = ((gameState.level - 1) / gameState.maxLevels * 100) + "%";
+            
+            // 每次 generateMathProblem 執行時，內部的 Math.random() 都會重新跑，
+            // 確保即使是在 "補救模式 (Remediation)" 下，雖然題型(type)一樣，但數字絕對是全新的。
+            gameState.currentProblem = generateMathProblem(sectionInfo.type);
+            renderProblem();
+            
+            setTimeout(() => {
+                speak(getHintText(gameState.currentProblem));
+            }, 600);
+        }
+
+        // --- 數學題目生成器 (純隨機生成，無題庫) ---
+        function generateMathProblem(type) {
+            // 隨機選取一個主題
+            const theme = CONSTRUCTION_THEMES[Math.floor(Math.random() * CONSTRUCTION_THEMES.length)];
+            // 隨機數生成器
+            const r = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+            
+            let p = { type: type, theme: theme };
+
+            if (type === "division_chain") {
+                // 連除：總量 ÷ 堆數 ÷ 每堆數量
+                // 擴大範圍：答案 2-15, 每堆 2-9, 組數 2-9
+                let ans = r(2, 15);
+                let c = r(2, 9); // 每個工人的量
+                let b = r(2, 9); // 組數
+                let total = ans * c * b;
+
+                p.n1 = total;
+                p.n2 = b;
+                p.n3 = c;
+                p.op1 = "÷";
+                p.op2 = "÷";
+                p.step1Ans = total / b;
+                p.finalAns = ans;
+                p.textStr = `<i class="fa-solid ${theme.icon} text-blue-500"></i> ${theme.name}有 ${total} ${theme.unit}${theme.item}，平分給 ${b} 個小隊，每隊再平分給 ${c} 位師傅。請問每位師傅拿到多少${theme.unit}？`;
+                p.hint = "這是連除問題，請依序計算。";
+            
+            } else if (type === "mixed") {
+                // 多步驟：A + B x C 或 (A+B) x C
+                // 為了教學進度，Level 3 固定考先乘除後加減，Level 4 固定考括號
+                // 但數字範圍擴大，確保每次都不一樣
+                let subtype = 0; 
+                if (gameState.level === 3) subtype = 0;
+                else if (gameState.level === 4) subtype = 1;
+                else subtype = Math.random() > 0.5 ? 0 : 1; // 理論上不會執行到，因為只有 L3, L4 是 mixed
+
+                if (subtype === 0) { // A +/- B x C
+                    let c = r(3, 12); // 乘數範圍擴大
+                    let b = r(2, 12);
+                    let product = b * c;
+                    let a = r(product + 15, 200); // 被減數範圍擴大
+                    let isAdd = Math.random() > 0.5;
+                    
+                    p.n1 = a;
+                    p.n2 = b;
+                    p.n3 = c;
+                    p.op1 = isAdd ? "+" : "-";
+                    p.op2 = "×";
+                    p.subtype = "order";
+                    p.step1Ans = product; // 先算乘法
+                    p.finalAns = isAdd ? (a + product) : (a - product);
+                    
+                    let action = isAdd ? "進貨" : "用掉";
+                    p.textStr = `<i class="fa-solid fa-truck-pickup text-green-500"></i> 倉庫原有 ${a} ${theme.unit}${theme.item}，又${action}了 ${b} 箱，每箱有 ${c} ${theme.unit}。請問現在倉庫有多少${theme.unit}？`;
+                    if (!isAdd) p.textStr = `<i class="fa-solid fa-truck-pickup text-red-500"></i> 倉庫有 ${a} ${theme.unit}${theme.item}，工程隊領走了 ${b} 箱，每箱裝 ${c} ${theme.unit}。請問剩下多少${theme.unit}？`;
+                    p.hint = "記得喔！先乘除，後加減。";
+
+                } else { // (A + B) x C
+                    let a = r(15, 60); // 括號內數字擴大
+                    let b = r(10, 50);
+                    let sum = a + b;
+                    let c = r(2, 8); // 倍數
+                    
+                    p.n1 = a;
+                    p.n2 = b;
+                    p.n3 = c;
+                    p.op1 = "+";
+                    p.op2 = "×";
+                    p.subtype = "bracket";
+                    p.step1Ans = sum;
+                    p.finalAns = sum * c;
+                    p.textStr = `<i class="fa-solid fa-user-group text-purple-500"></i> A工區需要 ${a} ${theme.unit}${theme.item}，B工區需要 ${b} ${theme.unit}。如果要做 ${c} 層樓一樣的工程，總共需要多少${theme.unit}？`;
+                    p.hint = "有括號，括號要先算喔！";
+                }
+
+            } else if (type === "distributive") {
+                // 分配律：計算面積或周長情境 (A+B) x C
+                // 擴大範圍
+                let nA = r(15, 90);
+                let nB = 0;
+                // 湊成 10 的倍數，確保好算但數字要是隨機的
+                let targetSum = Math.ceil((nA + 10) / 10) * 10; 
+                if (Math.random() > 0.5) targetSum += 10;
+                nB = targetSum - nA;
+                
+                let nC = r(3, 12);
+                
+                p.n1 = nA;
+                p.n2 = nB;
+                p.n3 = nC;
+                p.op1 = "+";
+                p.op2 = "×";
+                p.subtype = "distributive"; 
+                p.step1Ans = nA + nB;
+                p.finalAns = (nA + nB) * nC;
+                
+                p.textStr = `<i class="fa-solid fa-vector-square text-orange-500"></i> 客廳長 ${nA} 公尺，臥室長 ${nB} 公尺，寬都是 ${nC} 公尺。請利用分配律，算出兩間房間的總面積。`;
+                p.hint = "利用分配律：先把長度加起來，再乘以寬度。";
+            }
+            return p;
+        }
+
+        function getHintText(p) {
+            return p.hint;
+        }
+
+        // --- 渲染題目 ---
+        function renderProblem() {
+            const p = gameState.currentProblem;
+            
+            document.getElementById('remediation-badge').classList.toggle('hidden', !gameState.inRemediation);
+            document.getElementById('question-text').innerHTML = p.textStr;
+            document.getElementById('bg-icon').className = `fa-solid ${p.theme.icon} absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-9xl text-slate-100 -z-0 opacity-20`;
+
+            // 算式顯示邏輯 (Highlight)
+            let mathHTML = "";
+            
+            if (p.type === "division_chain") {
+                // A / B / C -> Highlight A / B
+                mathHTML = `<span class="text-red-400 border-b-4 border-red-500">${p.n1} ${p.op1} ${p.n2}</span> ${p.op2} ${p.n3}`;
+            } else if (p.type === "mixed") {
+                if (p.subtype === "order") { // A + B x C -> Highlight B x C
+                    mathHTML = `${p.n1} ${p.op1} <span class="text-red-400 border-b-4 border-red-500">${p.n2} ${p.op2} ${p.n3}</span>`;
+                } else { // (A+B) x C -> Highlight (A+B)
+                    mathHTML = `<span class="text-red-400 border-b-4 border-red-500">(${p.n1} ${p.op1} ${p.n2})</span> ${p.op2} ${p.n3}`;
+                }
+            } else if (p.type === "distributive") {
+                 // (A+B) x C
+                 mathHTML = `<span class="text-red-400 border-b-4 border-red-500">(${p.n1} ${p.op1} ${p.n2})</span> ${p.op2} ${p.n3}`;
+            }
+
+            mathHTML += " = ?";
+            document.getElementById('math-display').innerHTML = mathHTML;
+
+            // 清空與生成步驟
+            const stepsContainer = document.getElementById('steps-container');
+            stepsContainer.innerHTML = '';
+            createStep1Input(stepsContainer, p);
+        }
+
+        function createStep1Input(container, p) {
+            const wrapper = document.createElement('div');
+            wrapper.className = "bg-white p-4 rounded-xl shadow-md border-l-8 border-blue-400 step-enter relative z-10";
+            
+            let html = `<div class="text-sm text-slate-500 mb-2 font-bold"><span class="bg-blue-100 text-blue-800 px-2 rounded text-xs mr-1">STEP 1</span> 先算紅色部分</div>`;
+            html += `<div class="flex items-center text-2xl font-mono gap-2 flex-wrap">`;
+
+            // Auto-Copy Logic
+            if (p.type === "division_chain") {
+                // [Ans] / C
+                html += `<input type="number" id="input-step1" class="w-24 bg-blue-50 border-2 border-blue-300 rounded-lg p-2 text-center text-blue-700 font-bold" placeholder="?">`;
+                html += `<span class="opacity-50 mx-2">${p.op2} ${p.n3}</span>`;
+            
+            } else if (p.type === "mixed" && p.subtype === "order") {
+                // A +/- [Ans]
+                html += `<span class="opacity-50 mx-2">${p.n1} ${p.op1}</span>`;
+                html += `<input type="number" id="input-step1" class="w-24 bg-blue-50 border-2 border-blue-300 rounded-lg p-2 text-center text-blue-700 font-bold" placeholder="?">`;
+            
+            } else {
+                // Bracket or Distributive: [Ans] x C
+                html += `<input type="number" id="input-step1" class="w-24 bg-blue-50 border-2 border-blue-300 rounded-lg p-2 text-center text-blue-700 font-bold" placeholder="?">`;
+                html += `<span class="opacity-50 mx-2">${p.op2} ${p.n3}</span>`;
+            }
+
+            html += `</div>`;
+            wrapper.innerHTML = html;
+            container.appendChild(wrapper);
+
+            setTimeout(() => document.getElementById('input-step1').focus(), 100);
+            document.getElementById('input-step1').addEventListener("keypress", (e) => {
+                if (e.key === "Enter") checkAnswer();
+            });
+        }
+
+        function createStep2Input(container, p) {
+            const wrapper = document.createElement('div');
+            wrapper.className = "bg-white p-4 rounded-xl shadow-md border-l-8 border-green-400 step-enter mt-4 relative z-10";
+            
+            let html = `<div class="text-sm text-slate-500 mb-2 font-bold"><span class="bg-green-100 text-green-800 px-2 rounded text-xs mr-1">STEP 2</span> 計算最後結果</div>`;
+            html += `<div class="flex items-center text-2xl font-mono gap-2">`;
+            html += `<span class="text-slate-400 mr-2">=</span>`;
+            html += `<input type="number" id="input-step2" class="w-32 bg-green-50 border-2 border-green-300 rounded-lg p-2 text-center text-green-700 font-bold" placeholder="答案">`;
+            html += `</div>`;
+            
+            wrapper.innerHTML = html;
+            container.appendChild(wrapper);
+            
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+            setTimeout(() => document.getElementById('input-step2').focus(), 100);
+            document.getElementById('input-step2').addEventListener("keypress", (e) => {
+                if (e.key === "Enter") checkAnswer();
+            });
+        }
+
+        function checkAnswer() {
+            const p = gameState.currentProblem;
+            let input, userVal, correctVal;
+
+            if (gameState.step === 1) {
+                input = document.getElementById('input-step1');
+                userVal = parseInt(input.value);
+                correctVal = p.step1Ans;
+                
+                if (userVal === correctVal) {
+                    input.disabled = true;
+                    input.classList.replace('bg-blue-50', 'bg-slate-100');
+                    input.classList.replace('border-blue-300', 'border-slate-200');
+                    playSound('build');
+                    gameState.step = 2;
+                    createStep2Input(document.getElementById('steps-container'), p);
+                    speak("地基穩固！繼續蓋下一層。");
+                } else {
+                    handleError(input, getErrorHint(p, 1));
+                }
+            } else {
+                input = document.getElementById('input-step2');
+                userVal = parseInt(input.value);
+                correctVal = p.finalAns;
+
+                if (userVal === correctVal) {
+                    input.disabled = true;
+                    handleLevelComplete();
+                } else {
+                    handleError(input, "計算錯誤，請再檢查一次！");
+                }
+            }
+        }
+
+        function getErrorHint(p, step) {
+            if (step === 2) return "最後一步了，加油！";
+            if (p.type === "division_chain") return `先算前面：${p.n1} 除以 ${p.n2} 等於多少？`;
+            if (p.subtype === "order") return `先乘除後加減，先算 ${p.n2} 乘以 ${p.n3}`;
+            return `括號裡面先算：${p.n1} 加 ${p.n2} 等於多少？`;
+        }
+
+        function handleError(input, msg) {
+            playSound('wrong');
+            gameState.mistakesInLevel++;
+            input.parentElement.parentElement.classList.add('shake');
+            input.classList.add('bg-red-100', 'border-red-500');
+            input.value = "";
+            input.placeholder = "再試一次";
+            speak(msg);
+            setTimeout(() => {
+                input.parentElement.parentElement.classList.remove('shake');
+                input.classList.remove('bg-red-100', 'border-red-500');
+                input.focus();
+            }, 1000);
+        }
+
+        function handleLevelComplete() {
+            playSound('correct');
+            confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 } });
+
+            // 分數計算
+            let base = 100;
+            let penalty = gameState.mistakesInLevel * 20;
+            gameState.score += Math.max(10, base - penalty);
+            updateScoreDisplay();
+
+            if (gameState.mistakesInLevel > 0) {
+                gameState.inRemediation = true;
+                speak("剛剛有點小狀況，我們再練習一題穩固基礎！");
+            } else {
+                if (gameState.inRemediation) {
+                    gameState.inRemediation = false;
+                    speak("修正完畢！基礎已穩固！");
+                } else {
+                    gameState.level++;
+                    speak("工程驗收通過！準備進行下一階段！");
+                }
+            }
+
+            if (gameState.level > gameState.maxLevels) {
+                setTimeout(showResultScreen, 1500);
+            } else {
+                document.getElementById('btn-check').classList.add('hidden');
+                document.getElementById('btn-next').classList.remove('hidden');
+            }
+        }
+
+        function nextLevel() {
+            document.getElementById('btn-next').classList.add('hidden');
+            document.getElementById('btn-check').classList.remove('hidden');
+            generateLevel();
+            window.scrollTo(0, 0);
+        }
+
+        function updateUIState() {
+            document.getElementById('btn-check').classList.remove('hidden');
+            document.getElementById('btn-next').classList.add('hidden');
+        }
+
+        function updateScoreDisplay() {
+            const el = document.getElementById('score-display');
+            el.innerText = gameState.score;
+            el.classList.add('scale-125');
+            setTimeout(() => el.classList.remove('scale-125'), 300);
+        }
+
+        function showResultScreen() {
+            document.getElementById('screen-game').classList.add('hidden');
+            document.getElementById('screen-result').classList.remove('hidden');
+            document.getElementById('final-score').innerText = gameState.score;
+            
+            let titles = ["見習建築師", "優秀工頭", "專業工程師", "首席建築大師"];
+            let idx = Math.min(3, Math.floor(gameState.score / 150));
+            document.getElementById('final-title').innerText = titles[idx];
+            speak(`恭喜大樓完工！獲得稱號：${titles[idx]}`);
+        }
+
+        function restartGame() {
+            document.getElementById('screen-result').classList.add('hidden');
+            startGame();
+        }
+
+        function readQuestion() {
+            if (gameState.currentProblem) speak(gameState.currentProblem.textStr.replace(/<[^>]*>/g, ""));
+        }
+
+        function toggleMute() {
+            gameState.isMuted = !gameState.isMuted;
+            document.getElementById('mute-icon').className = gameState.isMuted ? "fa-solid fa-volume-xmark" : "fa-solid fa-volume-high";
+        }
+    </script>
+</body>
+</html>
